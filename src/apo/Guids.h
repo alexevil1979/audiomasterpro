@@ -1,0 +1,5 @@
+#pragma once
+#include <guiddef.h>
+
+// {6F1C2A7E-3B94-4E0D-9C51-8A7D2E4B90F3}
+inline constexpr GUID CLSID_AudioMasterApo = {0x6f1c2a7e, 0x3b94, 0x4e0d, {0x9c, 0x51, 0x8a, 0x7d, 0x2e, 0x4b, 0x90, 0xf3}};

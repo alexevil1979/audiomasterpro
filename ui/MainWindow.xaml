@@ -1,0 +1,32 @@
+﻿<Window x:Class="AudioMasterPro.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AudioMaster Pro" Width="1280" Height="820" MinWidth="980" MinHeight="620"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Text}" FontFamily="Segoe UI" FontSize="12"
+        UseLayoutRounding="True">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{StaticResource Panel}" Padding="12,8">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+          <TextBlock Text="AudioMaster Pro" FontSize="18" FontWeight="SemiBold" Margin="0,0,16,0"/>
+          <ComboBox x:Name="PresetBox" Width="190"/>
+          <Button x:Name="UndoButton" Content="↶" ToolTip="Отменить (Ctrl+Z)"/>
+          <Button x:Name="RedoButton" Content="↷" ToolTip="Повторить (Ctrl+Y)"/>
+          <Button x:Name="AbButton" Content="A / B: A" ToolTip="Сравнить два варианта настроек"/>
+          <Button x:Name="BypassButton" Content="Bypass" ToolTip="Отключить всю обработку (Ctrl+Alt+B)" MinWidth="80"/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <TextBlock Text="Master" Margin="0,0,8,0"/>
+          <Slider x:Name="MasterSlider" Width="130" Minimum="-60" Maximum="12" VerticalAlignment="Center"/>
+          <TextBlock x:Name="MasterText" Width="62" TextAlignment="Right"/>
+        </StackPanel>
+        <StackPanel Margin="16,0" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <ComboBox x:Name="DeviceBox" Width="400" HorizontalAlignment="Right" DisplayMemberPath="Label" ToolTip="Чей профиль редактируется. «Авто» следует за текущим устройством вывода."/>
+          <TextBlock x:Name="StatusText" TextTrimming="CharacterEllipsis" TextAlignment="Right"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <StackPanel x:Name="Nav" DockPanel.Dock="Left" Width="118" Background="{StaticResource Panel}" Margin="0,1,0,0"/>
+    <ContentControl x:Name="Page" Margin="8"/>
+  </DockPanel>
+</Window>
