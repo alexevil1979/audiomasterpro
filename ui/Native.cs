@@ -37,6 +37,7 @@ namespace AudioMasterPro
         public uint Channels, Blocks;
         public float Load;
         public uint NonFinite;
+        public float LufsMomentary, LufsShort, LufsIntegrated;
     }
 
     internal static class Native
@@ -51,6 +52,9 @@ namespace AudioMasterPro
         [DllImport(Dll, CharSet = CharSet.Unicode)] public static extern void ampForget(string device);
         [DllImport(Dll, CharSet = CharSet.Unicode)] public static extern int ampMeters(string device, out Meters m);
         [DllImport(Dll, CharSet = CharSet.Unicode)] public static extern int ampSpectrum(string device, [Out] float[] samples, int count);
+
+        [DllImport(Dll, CharSet = CharSet.Unicode)] public static extern int ampScope(string device, [Out] float[] pairs, int frames);
+        [DllImport(Dll, CharSet = CharSet.Unicode)] public static extern void ampResetLoudness(string device);
 
         public static Params Defaults()
         {

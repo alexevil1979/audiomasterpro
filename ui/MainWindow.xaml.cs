@@ -42,6 +42,7 @@ namespace AudioMasterPro
         private readonly EqGraph graph = new();
         private readonly SpectrumEngine spectrum = new();
         private readonly Spectrogram spectrogram = new();
+        private readonly PhaseScope phase = new() { Width = 260, Height = 260 };
         private readonly StackPanel bandRows = new();
         private readonly Dictionary<string, UIElement> pages = new();
         private readonly Dictionary<string, (ProgressBar bar, TextBlock text)> meterViews = new();
@@ -467,6 +468,10 @@ namespace AudioMasterPro
                 Meter("rmsL", "RMS L"), Meter("rmsR", "RMS R"), Meter("tp", "True Peak"), Meter("corr", "Корреляция")));
             top.Children.Add(Card("Настройки FFT",
                 Row(Text("Размер", 90), size), Row(Text("Сглаживание", 90), smooth), Row(Text("Обновление", 90), rate), diagnostics));
+            top.Children.Add(Card("Громкость (BS.1770)",
+                Meter("lufsM", "Momentary"), Meter("lufsS", "Short-term"), Meter("lufsI", "Integrated"),
+                Row(Btn("Сбросить Integrated", () => Native.ampResetLoudness(MeterId)))));
+            top.Children.Add(Card("Фазометр", phase));
             var stack = new StackPanel();
             stack.Children.Add(top);
             stack.Children.Add(Card("Спектрограмма, 20 Гц – 20 кГц", spectrogram));
@@ -654,6 +659,12 @@ namespace AudioMasterPro
             meterViews[key].text.Text = db <= -119 ? "—" : $"{db:0.0} дБ";
         }
 
+        private void Loudness(string key, float lufs)
+        {
+            meterViews[key].bar.Value = Math.Clamp((lufs + 60) / 60.0, 0, 1);
+            meterViews[key].text.Text = lufs <= -100 ? "—" : $"{lufs:0.0} LUFS";
+        }
+
         private void Reduction(string key, double db)
         {
             meterViews[key].bar.Value = Math.Clamp(db / 24, 0, 1);
@@ -682,6 +693,8 @@ namespace AudioMasterPro
             if (currentPage == "Анализатор")
             {
                 if (db != null) spectrogram.Push(db, m.SampleRate);
+                if (live) phase.Update(MeterId); else phase.Clear();
+                Loudness("lufsM", live ? m.LufsMomentary : -120); Loudness("lufsS", live ? m.LufsShort : -120); Loudness("lufsI", live ? m.LufsIntegrated : -120);
                 SetMeter("inL", m.InPeakL); SetMeter("inR", m.InPeakR); SetMeter("outL", m.OutPeakL); SetMeter("outR", m.OutPeakR);
                 SetMeter("rmsL", m.OutRmsL); SetMeter("rmsR", m.OutRmsR); SetMeter("tp", m.TruePeak);
                 meterViews["corr"].bar.Value = live ? (m.Correlation + 1) / 2 : 0;

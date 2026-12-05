@@ -1,4 +1,4 @@
-// Binary parameter/meter layout shared by the APO, the DSP DLL and the UI (mirrored in ui/Native.cs).
+﻿// Binary parameter/meter layout shared by the APO, the DSP DLL and the UI (mirrored in ui/Native.cs).
 #pragma once
 #include <cstdint>
 
@@ -46,6 +46,7 @@ struct Meters {
     uint32_t blocks;        // heartbeat: increments on every processed block
     float load;             // processing time / block duration
     uint32_t nonFinite;     // count of rejected NaN/Inf input samples
+    float lufsMomentary, lufsShort, lufsIntegrated;
 };
 
 inline Params defaultParams() {

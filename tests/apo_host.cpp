@@ -119,24 +119,6 @@ int wmain(int argc, wchar_t** argv) {
     amp::Meters m{};
     CHECK(meters(nullptr, &m) && m.blocks == 300 && m.sampleRate == 48000.f, "meters flow back to the UI");
 
-    // Optional third argument: keep streaming a test signal for N seconds so the UI meters can be inspected.
-    if (argc > 3) {
-        const ULONGLONG until = GetTickCount64() + _wtoi(argv[3]) * 1000ULL;
-        unsigned noise = 1;
-        while (GetTickCount64() < until) {
-            for (int i = 0; i < kFrames; ++i, ++sample) {
-                noise = noise * 1103515245u + 12345u;
-                const double n = (noise >> 16) / 65536.0 - 0.5;
-                buffer[2 * i] = static_cast<float>(0.2 * std::sin(2 * amp::kPi * 1000 * sample / 48000.0) + 0.05 * n);
-                buffer[2 * i + 1] = static_cast<float>(0.2 * std::sin(2 * amp::kPi * 100 * sample / 48000.0) + 0.05 * n);
-            }
-            APO_CONNECTION_PROPERTY p{reinterpret_cast<UINT_PTR>(buffer.data()), kFrames, BUFFER_VALID, APO_CONNECTION_PROPERTY_SIGNATURE};
-            APO_CONNECTION_PROPERTY* pp[1] = {&p};
-            rt->APOProcess(1, pp, 1, pp);
-            Sleep(10);
-        }
-    }
-
     // Per-device profiles: each endpoint gets its own settings, others fall back to the common profile.
     auto startDevice = [&](const wchar_t* guid) {
         IAudioProcessingObject* a = nullptr;
@@ -179,6 +161,50 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(std::abs(levelOf(second) + 3) < 0.05, "other device unchanged");
     first->Release();
     second->Release();
+
+    auto scope = reinterpret_cast<int (*)(const wchar_t*, float*, int)>(GetProcAddress(apiDll, "ampScope"));
+    auto resetLoudness = reinterpret_cast<void (*)(const wchar_t*)>(GetProcAddress(apiDll, "ampResetLoudness"));
+    amp::Params flat = amp::defaultParams();
+    apply(&flat, nullptr);
+    levelDb(); // one second of tone on the first instance
+    float pairs[512] = {};
+    CHECK(scope(nullptr, pairs, 256) && pairs[101] == pairs[100] && meters(nullptr, &m) && m.lufsIntegrated > -40, "scope and loudness reach the UI");
+    resetLoudness(nullptr);
+    std::fill(buffer.begin(), buffer.end(), 0.f);
+    APO_CONNECTION_PROPERTY quiet{reinterpret_cast<UINT_PTR>(buffer.data()), kFrames, BUFFER_SILENT, APO_CONNECTION_PROPERTY_SIGNATURE};
+    APO_CONNECTION_PROPERTY* quietList[1] = {&quiet};
+    rt->APOProcess(1, quietList, 1, quietList);
+    CHECK(meters(nullptr, &m) && m.lufsIntegrated < -100, "loudness reset from the UI");
+
+    // Optional arguments <seconds> <endpoint-guid>: after the checks, stream a test signal on that
+    // endpoint so that the UI meters can be inspected.
+    if (argc > 4) {
+        IAudioProcessingObject* a = startDevice(argv[4]);
+        IAudioProcessingObjectRT* r = nullptr;
+        IAudioProcessingObjectConfiguration* c = nullptr;
+        a->QueryInterface(__uuidof(IAudioProcessingObjectRT), reinterpret_cast<void**>(&r));
+        a->QueryInterface(__uuidof(IAudioProcessingObjectConfiguration), reinterpret_cast<void**>(&c));
+        c->LockForProcess(1, descriptors, 1, descriptors);
+        const ULONGLONG until = GetTickCount64() + _wtoi(argv[3]) * 1000ULL;
+        unsigned noise = 1;
+        while (GetTickCount64() < until) {
+            for (int i = 0; i < kFrames; ++i, ++sample) {
+                noise = noise * 1103515245u + 12345u;
+                const double n = (noise >> 16) / 65536.0 - 0.5;
+                const double tone = 0.15 * std::sin(2 * amp::kPi * 440 * sample / 48000.0);
+                buffer[2 * i] = static_cast<float>(tone + 0.12 * n);
+                buffer[2 * i + 1] = static_cast<float>(tone - 0.04 * n);
+            }
+            APO_CONNECTION_PROPERTY p{reinterpret_cast<UINT_PTR>(buffer.data()), kFrames, BUFFER_VALID, APO_CONNECTION_PROPERTY_SIGNATURE};
+            APO_CONNECTION_PROPERTY* pp[1] = {&p};
+            r->APOProcess(1, pp, 1, pp);
+            Sleep(10);
+        }
+        c->UnlockForProcess();
+        c->Release();
+        r->Release();
+        a->Release();
+    }
 
     config->UnlockForProcess();
     apo->Release(); rt->Release(); config->Release();

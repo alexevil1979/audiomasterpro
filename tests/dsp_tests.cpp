@@ -1,4 +1,4 @@
-// Measures the processed signal, not just the formulas.
+﻿// Measures the processed signal, not just the formulas.
 #include <cstdio>
 #include <cstring>
 #include <limits>
@@ -176,6 +176,28 @@ static void dynamicsAndStereo() {
     CHECK(out[9000] == 0.f, "balance");
 }
 
+static void loudness() {
+    // EBU Tech 3341: stereo 1 kHz sine at -23 dBFS peak reads -23 LUFS.
+    for (double fs : {44100.0, 48000.0, 96000.0}) {
+        Processor proc;
+        proc.setParams(clean());
+        proc.prepare(fs, 2);
+        auto feed = [&](double db, double seconds) {
+            auto v = sine(fs, 1000, dbToLin(db), static_cast<int>(fs * seconds));
+            proc.process(v.data(), v.data(), static_cast<int>(v.size() / 2));
+        };
+        feed(-23, 5);
+        const Meters& m = proc.meters();
+        CHECK(std::abs(m.lufsMomentary + 23) < 0.1 && std::abs(m.lufsShort + 23) < 0.1 && std::abs(m.lufsIntegrated + 23) < 0.1,
+              "fs %.0f LUFS %.2f %.2f %.2f", fs, m.lufsMomentary, m.lufsShort, m.lufsIntegrated);
+        feed(-60, 20); // below the relative gate: integrated loudness must not move
+        CHECK(std::abs(m.lufsIntegrated + 23) < 0.2 && std::abs(m.lufsShort + 60) < 0.1, "gating %.2f %.2f", m.lufsIntegrated, m.lufsShort);
+        proc.resetLoudness();
+        feed(-33, 5);
+        CHECK(std::abs(m.lufsIntegrated + 33) < 0.2, "after reset %.2f", m.lufsIntegrated);
+    }
+}
+
 static void robustness() {
     Params p = defaultParams();
     p.preampDb = std::numeric_limits<double>::quiet_NaN();
@@ -217,6 +239,7 @@ int main() {
     noClicks();
     limiter();
     dynamicsAndStereo();
+    loudness();
     robustness();
     performance();
     std::printf("%d checks, %d failed\n", checks, failures);

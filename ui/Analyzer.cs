@@ -6,6 +6,10 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Image = System.Windows.Controls.Image;
+using Point = System.Windows.Point;
+using Pen = System.Windows.Media.Pen;
+using Brushes = System.Windows.Media.Brushes;
+using Color = System.Windows.Media.Color;
 
 namespace AudioMasterPro
 {
@@ -60,6 +64,43 @@ namespace AudioMasterPro
                         a[i + k + len / 2] = u - v;
                     }
                 }
+            }
+        }
+    }
+
+    // Goniometer: mid on the vertical axis, side on the horizontal one. Mono is a vertical line,
+    // out-of-phase material spreads horizontally.
+    public sealed class PhaseScope : FrameworkElement
+    {
+        private readonly float[] pairs = new float[2 * 1024];
+        private bool live;
+
+        public void Update(string device)
+        {
+            live = Native.ampScope(device, pairs, pairs.Length / 2) != 0;
+            InvalidateVisual();
+        }
+
+        public void Clear() { live = false; InvalidateVisual(); }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            double w = ActualWidth, h = ActualHeight, r = Math.Min(w, h) / 2;
+            dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, w, h));
+            var grid = new Pen(new SolidColorBrush(Color.FromRgb(60, 66, 78)), 1);
+            var c = new Point(w / 2, h / 2);
+            dc.DrawLine(grid, new Point(c.X, c.Y - r), new Point(c.X, c.Y + r));
+            dc.DrawLine(grid, new Point(c.X - r, c.Y), new Point(c.X + r, c.Y));
+            dc.DrawLine(grid, new Point(c.X - r * 0.7, c.Y - r * 0.7), new Point(c.X + r * 0.7, c.Y + r * 0.7));
+            dc.DrawLine(grid, new Point(c.X + r * 0.7, c.Y - r * 0.7), new Point(c.X - r * 0.7, c.Y + r * 0.7));
+            if (!live) return;
+            float peak = 0.05f;
+            foreach (var v in pairs) peak = Math.Max(peak, Math.Abs(v));
+            var dot = new SolidColorBrush(Color.FromArgb(150, 63, 169, 245));
+            for (int i = 0; i < pairs.Length; i += 2)
+            {
+                double side = (pairs[i + 1] - pairs[i]) / 2.0 / peak, mid = (pairs[i + 1] + pairs[i]) / 2.0 / peak;
+                dc.DrawRectangle(dot, null, new Rect(c.X + side * r * 0.95, c.Y - mid * r * 0.95, 1.6, 1.6));
             }
         }
     }

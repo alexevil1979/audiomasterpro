@@ -9,16 +9,19 @@
 
 namespace amp {
 
+constexpr uint32_t kScopeSize = 4096; // stereo frames kept for the phase scope
 constexpr uint32_t kSharedMagic = 0x31504D41; // "AMP1"
 
 struct SharedBlock {
     uint32_t magic, size;
     volatile LONG seq;          // seqlock around params: odd while the writer is inside
-    uint32_t reserved;
+    volatile LONG loudnessReset; // UI increments to restart the integrated loudness
     Params params;
     Meters meters;
     volatile LONG spectrumWrite;
     float spectrum[kSpectrumSize]; // post-processing mono ring buffer
+    volatile LONG scopeWrite;
+    float scope[kScopeSize * 2];   // post-processing left/right ring buffer
 };
 
 inline std::wstring stateDirectory() {
@@ -49,7 +52,7 @@ inline std::wstring mappingName(const wchar_t* scope, const std::wstring& device
     wchar_t space[32];
     const DWORD n = GetEnvironmentVariableW(L"AMP_IPC_NAMESPACE", space, 32);
     const bool isolated = n > 0 && n < 32;
-    return std::wstring(scope) + L"\\AudioMasterPro.v1" + (isolated ? L"." + std::wstring(space) : L"") + (device.empty() ? L"" : L"." + device);
+    return std::wstring(scope) + L"\\AudioMasterPro.v2" + (isolated ? L"." + std::wstring(space) : L"") + (device.empty() ? L"" : L"." + device);
 }
 
 inline bool readState(const std::wstring& path, Params& p) {

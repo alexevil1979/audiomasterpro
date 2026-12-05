@@ -1,4 +1,4 @@
-#include "Processor.h"
+﻿#include "Processor.h"
 #include <xmmintrin.h>
 #include <cstring>
 
@@ -245,6 +245,7 @@ void Processor::prepare(double sampleRate, int channels) {
     dyn_.prepare(fs_);
     limiter_.prepare(fs_, channels_);
     tpMeter_.prepare(fs_, std::min(channels_, 2));
+    loudness_.prepare(fs_, channels_);
     dry_.assign(static_cast<size_t>(limiter_.latency() + 1) * channels_, 0.0);
     dryPos_ = 0;
     smooth_ = onePole(12, fs_);
@@ -253,6 +254,7 @@ void Processor::prepare(double sampleRate, int channels) {
     meters_ = Meters{};
     meters_.sampleRate = static_cast<float>(fs_);
     meters_.channels = static_cast<uint32_t>(channels_);
+    meters_.lufsMomentary = meters_.lufsShort = meters_.lufsIntegrated = LoudnessMeter::kSilence;
     primed_ = false;
     setParams(p_);
 }
@@ -329,6 +331,7 @@ void Processor::process(const float* in, float* out, int frames) {
             }
             frame[ch] = y;
         }
+        loudness_.processFrame(frame);
         if (channels_ >= 2) cross_ += (frame[0] * frame[1] - cross_) * (1 - meterDecay_);
         dryPos_ = readPos;
     }
@@ -344,6 +347,9 @@ void Processor::process(const float* in, float* out, int frames) {
     meters_.compReductionDb = static_cast<float>(dyn_.compReductionDb());
     meters_.gateReductionDb = static_cast<float>(dyn_.gateReductionDb());
     meters_.limiterReductionDb = static_cast<float>(limiter_.reductionDb());
+    meters_.lufsMomentary = loudness_.momentary();
+    meters_.lufsShort = loudness_.shortTerm();
+    meters_.lufsIntegrated = loudness_.integrated();
     ++meters_.blocks;
     _mm_setcsr(csr);
 }

@@ -1,4 +1,4 @@
-﻿# AudioMaster Pro
+# AudioMaster Pro
 
 Системный эквалайзер и аудиопроцессор для Windows 10 x64: APO внутри аудиодвижка Windows, DSP на C++20, интерфейс на WPF.
 
@@ -62,13 +62,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
 - Компрессор (soft knee, auto gain), гейт/экспандер, look-ahead лимитер с режимом True Peak.
 - Стерео: ширина, баланс, Mid/Side, обмен каналов, моно.
 - Preamp, Master, Bypass (Ctrl+Alt+B).
-- Пики, RMS, True Peak, корреляция, спектр (FFT 2048–32768), спектрограмма.
+- Пики, RMS, True Peak, корреляция, спектр (FFT 2048–32768), спектрограмма, фазометр.
+- LUFS по BS.1770: momentary, short-term, integrated с гейтированием (передняя стереопара; считается отдельно для каждого потока с момента его запуска или сброса).
 - 17 пресетов, пользовательские пресеты, избранное, поиск, импорт/экспорт, A/B, Undo/Redo.
 - Автосохранение с резервной копией, трей, автозапуск, журнал ошибок.
 
 ## Не реализовано
 
-Linear Phase, Dynamic и Match EQ; Bass Boost как отдельный процессор, Virtual Bass, Exciter, De-Esser, Loudness Compensation, AGC; изменение порядка процессоров; Crossfeed, AutoEQ, коррекция помещения и наушников, задержки каналов, FIR/Convolution; LUFS, фазометр; профили приложений, громкость приложений; настройка горячих клавиш и расположения панелей; подписанный установщик.
+Linear Phase, Dynamic и Match EQ; Bass Boost как отдельный процессор, Virtual Bass, Exciter, De-Esser, Loudness Compensation, AGC; изменение порядка процессоров; Crossfeed, AutoEQ, коррекция помещения и наушников, задержки каналов, FIR/Convolution; профили приложений, громкость приложений; настройка горячих клавиш и расположения панелей; подписанный установщик.
 
 ## Ограничения
 

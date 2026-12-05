@@ -56,3 +56,20 @@ API int ampSpectrum(const wchar_t* device, float* out, int count) {
     for (int i = 0; i < count; ++i) out[i] = b->spectrum[(start + i) % amp::kSpectrumSize];
     return 1;
 }
+
+// Latest `frames` stereo pairs (interleaved L, R) of the processed signal.
+API int ampScope(const wchar_t* device, float* out, int frames) {
+    const amp::SharedBlock* b = block(device);
+    if (!b || frames <= 0 || frames > static_cast<int>(amp::kScopeSize)) return 0;
+    const uint32_t start = static_cast<uint32_t>(b->scopeWrite) - static_cast<uint32_t>(frames);
+    for (int i = 0; i < frames; ++i) {
+        const size_t at = 2 * ((start + i) % amp::kScopeSize);
+        out[2 * i] = b->scope[at];
+        out[2 * i + 1] = b->scope[at + 1];
+    }
+    return 1;
+}
+
+API void ampResetLoudness(const wchar_t* device) {
+    if (amp::SharedBlock* b = block(device)) InterlockedIncrement(&b->loudnessReset);
+}

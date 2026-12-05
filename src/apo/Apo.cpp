@@ -161,6 +161,11 @@ public:
         amp::Params p;
         if (block && amp::readParams(*block, lastSeq_, p)) processor_.setParams(p);
 
+        if (block && block->loudnessReset != lastReset_) {
+            lastReset_ = block->loudnessReset;
+            processor_.resetLoudness();
+        }
+
         LARGE_INTEGER start, end;
         QueryPerformanceCounter(&start);
         // Channels beyond kMaxChannels cannot be processed: pass the stream through untouched.
@@ -179,6 +184,14 @@ public:
                 ++w;
             }
             block->spectrumWrite = w;
+            LONG v = block->scopeWrite;
+            for (UINT32 n = 0; n < frames; ++n, ++v) {
+                const float* s = output + static_cast<size_t>(n) * channels_;
+                const size_t at = 2 * (static_cast<uint32_t>(v) % amp::kScopeSize);
+                block->scope[at] = s[0];
+                block->scope[at + 1] = channels_ > 1 ? s[1] : s[0];
+            }
+            block->scopeWrite = v;
         }
         out[0]->u32ValidFrameCount = frames;
         // The delay line may still hold audio after the input turns silent.
@@ -205,7 +218,7 @@ private:
     amp::Processor processor_;
     amp::SharedChannel channel_;
     std::wstring device_;
-    LONG lastSeq_ = -1;
+    LONG lastSeq_ = -1, lastReset_ = 0;
     UINT32 channels_ = 2;
     double sampleRate_ = 48000, ticksPerSecond_ = 1;
     bool locked_ = false;
