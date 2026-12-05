@@ -246,6 +246,7 @@ void Processor::prepare(double sampleRate, int channels) {
     limiter_.prepare(fs_, channels_);
     tpMeter_.prepare(fs_, std::min(channels_, 2));
     loudness_.prepare(fs_, channels_);
+    conv_.prepare(fs_);
     dry_.assign(static_cast<size_t>(limiter_.latency() + 1) * channels_, 0.0);
     dryPos_ = 0;
     smooth_ = onePole(12, fs_);
@@ -264,6 +265,7 @@ void Processor::setParams(const Params& in) {
     eq_.setParams(p_);
     dyn_.setParams(p_);
     limiter_.setParams(p_);
+    conv_.setParams(p_.convOn != 0, dbToLin(p_.convGainDb));
     t_.pre = dbToLin(p_.preampDb);
     t_.master = p_.masterDb <= -96 ? 0 : dbToLin(p_.masterDb);
     t_.mid = dbToLin(p_.midDb);
@@ -297,6 +299,7 @@ void Processor::process(const float* in, float* out, int frames) {
             frame[ch] = x * g_.pre;
         }
         eq_.processFrame(frame);
+        conv_.processFrame(frame, channels_);
         dyn_.processFrame(frame, channels_);
         if (channels_ >= 2) {
             double l = frame[0], r = frame[1];
@@ -322,6 +325,7 @@ void Processor::process(const float* in, float* out, int frames) {
                 eq_.prepare(fs_, channels_);
                 eq_.setParams(p_);
                 dyn_.prepare(fs_);
+                conv_.reset();
             }
             out[n * channels_ + ch] = static_cast<float>(y);
             if (ch < 2) {
@@ -350,6 +354,8 @@ void Processor::process(const float* in, float* out, int frames) {
     meters_.lufsMomentary = loudness_.momentary();
     meters_.lufsShort = loudness_.shortTerm();
     meters_.lufsIntegrated = loudness_.integrated();
+    meters_.irTaps = static_cast<uint32_t>(conv_.taps());
+    meters_.irTruncated = conv_.truncated() ? 1 : 0;
     ++meters_.blocks;
     _mm_setcsr(csr);
 }

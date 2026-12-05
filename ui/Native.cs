@@ -26,6 +26,9 @@ namespace AudioMasterPro
         public double Width, Balance, MidDb, SideDb;
         public int LimiterOn, LimiterTruePeak;
         public double LimiterCeilingDb, LimiterDriveDb, LimiterReleaseMs;
+        public int ConvOn, ConvReserved;
+        public double ConvGainDb;
+        public ulong IrId;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -38,10 +41,20 @@ namespace AudioMasterPro
         public float Load;
         public uint NonFinite;
         public float LufsMomentary, LufsShort, LufsIntegrated;
+        public uint IrTaps, IrTruncated;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct IrInfo
+    {
+        public ulong Id;
+        public uint Frames, Channels, SampleRate, Reserved;
+        public double PeakDb;
     }
 
     internal static class Native
     {
+        [DllImport("AudioMasterDsp.dll", CharSet = CharSet.Unicode)] public static extern int ampImportIr(string path, out IrInfo info);
         private const string Dll = "AudioMasterDsp.dll";
         [DllImport(Dll)] public static extern int ampParamsSize();
         [DllImport(Dll)] public static extern int ampMetersSize();

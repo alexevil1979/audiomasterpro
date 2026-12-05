@@ -1,4 +1,4 @@
-// Biquad design (RBJ Audio EQ Cookbook) and response evaluation.
+﻿// Biquad design (RBJ Audio EQ Cookbook) and response evaluation.
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -100,6 +100,8 @@ inline Params sanitise(const Params& in) {
     fix(p.width, 0, 2, 1); fix(p.balance, -1, 1, 0); fix(p.midDb, -24, 12, 0); fix(p.sideDb, -24, 12, 0);
     fix(p.limiterCeilingDb, -24, 0, d.limiterCeilingDb); fix(p.limiterDriveDb, 0, 24, 0);
     fix(p.limiterReleaseMs, 5, 1000, d.limiterReleaseMs);
+    p.convOn = p.convOn != 0;
+    fix(p.convGainDb, -36, 24, 0);
     return p;
 }
 

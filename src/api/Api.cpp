@@ -1,5 +1,6 @@
 ﻿// C ABI used by the UI, so the displayed curves come from the same code that filters the audio.
 #include "../dsp/Processor.h"
+#include "../ipc/ImpulseFile.h"
 #include "../ipc/Shared.h"
 #include <cstring>
 #include <map>
@@ -72,4 +73,28 @@ API int ampScope(const wchar_t* device, float* out, int frames) {
 
 API void ampResetLoudness(const wchar_t* device) {
     if (amp::SharedBlock* b = block(device)) InterlockedIncrement(&b->loudnessReset);
+}
+
+struct IrInfo {
+    unsigned long long id;
+    uint32_t frames, channels, sampleRate, reserved;
+    double peakDb;
+};
+
+// Validates a WAV impulse response and stores it for the APO. Returns an amp::IrError code.
+API int ampImportIr(const wchar_t* path, IrInfo* info) {
+    try {
+        std::vector<uint8_t> data;
+        if (!path || !info || !amp::readWholeFile(path, data, amp::kMaxWavBytes)) return amp::kIrRead;
+        amp::Impulse ir;
+        if (const amp::IrError e = amp::parseWav(data, ir)) return e;
+        *info = {};
+        info->frames = static_cast<uint32_t>(ir.channel[0].size());
+        info->channels = ir.channel[1].empty() ? 1 : 2;
+        info->sampleRate = static_cast<uint32_t>(ir.sampleRate);
+        info->peakDb = amp::peakResponseDb(ir);
+        return amp::saveImpulse(ir, info->id) ? amp::kIrOk : amp::kIrWrite;
+    } catch (...) {
+        return amp::kIrRead;
+    }
 }

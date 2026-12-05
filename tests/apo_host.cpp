@@ -7,6 +7,7 @@
 #include <propsys.h>
 #include <cmath>
 #include <cstdio>
+#include <string>
 #include <vector>
 #include "../src/apo/Guids.h"
 #include "../src/dsp/Processor.h"
@@ -175,6 +176,39 @@ int wmain(int argc, wchar_t** argv) {
     APO_CONNECTION_PROPERTY* quietList[1] = {&quiet};
     rt->APOProcess(1, quietList, 1, quietList);
     CHECK(meters(nullptr, &m) && m.lufsIntegrated < -100, "loudness reset from the UI");
+
+    // Impulse response: imported through the UI DLL, loaded by the APO's own thread while audio runs.
+    {
+        struct IrInfo { unsigned long long id; uint32_t frames, channels, sampleRate, reserved; double peakDb; } info{};
+        auto importIr = reinterpret_cast<int (*)(const wchar_t*, IrInfo*)>(GetProcAddress(apiDll, "ampImportIr"));
+        wchar_t dir[MAX_PATH];
+        GetEnvironmentVariableW(L"AMP_STATE_DIR", dir, MAX_PATH);
+        const std::wstring path = std::wstring(dir) + L"\\half.wav";
+        const unsigned char half[] = {'R','I','F','F',38,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,1,0,1,0,0x80,0xBB,0,0,0,0x77,1,0,2,0,16,0,'d','a','t','a',2,0,0,0,0x00,0x40};
+        FILE* file = nullptr;
+        _wfopen_s(&file, path.c_str(), L"wb");
+        if (file) { fwrite(half, 1, sizeof half, file); fclose(file); }
+        CHECK(importIr(path.c_str(), &info) == 0 && info.id && std::abs(info.peakDb + 6.02) < 0.05, "WAV import");
+        amp::Params q = amp::defaultParams();
+        q.convOn = 1;
+        q.irId = info.id;
+        apply(&q, nullptr);
+        auto settle = [&] { for (int i = 0; i < 6; ++i) { Sleep(60); levelDb(); } return levelDb(); };
+        CHECK(std::abs(settle() + 6.02) < 0.05 && meters(nullptr, &m) && m.irTaps == 1, "response loaded while running");
+        q.irId = 999; // no such file: the running response stays
+        apply(&q, nullptr);
+        CHECK(std::abs(settle() + 6.02) < 0.05, "missing file is ignored");
+        q.irId = 0;
+        apply(&q, nullptr);
+        CHECK(std::abs(settle()) < 0.05, "response removed");
+        q.irId = info.id;
+        apply(&q, nullptr);
+        for (int i = 0; i < 20; ++i) { // lock/unlock cycles while the loader is busy
+            config->UnlockForProcess();
+            config->LockForProcess(1, descriptors, 1, descriptors);
+        }
+        CHECK(std::abs(settle() + 6.02) < 0.05, "response survives restarting the stream");
+    }
 
     // Optional arguments <seconds> <endpoint-guid>: after the checks, stream a test signal on that
     // endpoint so that the UI meters can be inspected.

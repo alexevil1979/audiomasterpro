@@ -1,7 +1,8 @@
-﻿// Real-time chain: preamp -> EQ -> gate/expander -> compressor -> stereo -> master -> limiter.
+﻿// Real-time chain: preamp -> EQ -> convolution -> gate/expander -> compressor -> stereo -> master -> limiter.
 // prepare() may allocate; setParams() and process() never do.
 #pragma once
 #include <vector>
+#include "Convolver.h"
 #include "Filters.h"
 #include "Loudness.h"
 
@@ -78,6 +79,7 @@ public:
     int latencyFrames() const { return limiter_.latency(); }
     const Meters& meters() const { return meters_; }
     void resetLoudness() { loudness_.reset(); }
+    ConvolutionStage& convolution() { return conv_; } // the loader thread publishes kernels here
 
 private:
     struct Gains { double pre = 1, master = 1, mid = 1, side = 1, width = 1, left = 1, right = 1, swap = 0, mono = 0, wet = 1; };
@@ -85,6 +87,7 @@ private:
     Dynamics dyn_;
     Limiter limiter_, tpMeter_;
     LoudnessMeter loudness_;
+    ConvolutionStage conv_;
     Gains g_, t_;
     Params p_ = defaultParams();
     std::vector<double> dry_;

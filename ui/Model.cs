@@ -26,6 +26,7 @@ namespace AudioMasterPro
     {
         // Current/PresetName form the common profile; Devices holds endpoints that have their own.
         public Dictionary<string, Profile> Devices { get; set; } = new();
+        public Dictionary<ulong, string> ImpulseNames { get; set; } = new(); // id -> description for display
         public Params Current { get; set; }
         public string PresetName { get; set; } = "Flat / Neutral";
         public List<Preset> UserPresets { get; set; } = new();
@@ -57,6 +58,7 @@ namespace AudioMasterPro
                     {
                         c.UserPresets.RemoveAll(p => !Valid(p.Settings));
                         c.Devices ??= new();
+                        c.ImpulseNames ??= new();
                         foreach (var id in c.Devices.Where(d => !Valid(d.Value?.Current)).Select(d => d.Key).ToList()) c.Devices.Remove(id);
                         return c;
                     }

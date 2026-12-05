@@ -9,6 +9,7 @@
 #include <string>
 #include "Guids.h"
 #include "../dsp/Processor.h"
+#include "../ipc/ImpulseFile.h"
 #include "../ipc/Shared.h"
 
 namespace {
@@ -50,7 +51,10 @@ public:
         : outer_(outer ? outer : reinterpret_cast<IUnknown*>(static_cast<INonDelegating*>(this))) {
         InterlockedIncrement(&g_objects);
     }
-    ~Apo() { InterlockedDecrement(&g_objects); }
+    ~Apo() {
+        stopLoader();
+        InterlockedDecrement(&g_objects);
+    }
 
     STDMETHODIMP QueryInterface(REFIID id, void** out) override { return outer_->QueryInterface(id, out); }
     STDMETHODIMP_(ULONG) AddRef() override { return outer_->AddRef(); }
@@ -125,6 +129,7 @@ public:
             return APOERR_FORMAT_NOT_SUPPORTED;
         channels_ = fi.dwSamplesPerFrame;
         sampleRate_ = fi.fFramesPerSecond;
+        stopLoader();
         try {
             processor_.prepare(sampleRate_, channels_);
         } catch (...) {
@@ -138,6 +143,8 @@ public:
             amp::loadState(p, device_);
         }
         processor_.setParams(p);
+        wantedIr_ = amp::sanitise(p).irId;
+        startLoader();
         LARGE_INTEGER f;
         QueryPerformanceFrequency(&f);
         ticksPerSecond_ = static_cast<double>(f.QuadPart);
@@ -146,6 +153,7 @@ public:
     }
     STDMETHODIMP UnlockForProcess() override {
         locked_ = false;
+        stopLoader();
         return S_OK;
     }
 
@@ -159,7 +167,10 @@ public:
 
         amp::SharedBlock* block = channel_.get();
         amp::Params p;
-        if (block && amp::readParams(*block, lastSeq_, p)) processor_.setParams(p);
+        if (block && amp::readParams(*block, lastSeq_, p)) {
+            processor_.setParams(p);
+            wantedIr_.store(p.irId, std::memory_order_relaxed);
+        }
 
         if (block && block->loudnessReset != lastReset_) {
             lastReset_ = block->loudnessReset;
@@ -201,6 +212,48 @@ public:
     STDMETHODIMP_(UINT32) CalcOutputFrames(UINT32 frames) override { return frames; }
 
 private:
+    // Impulse responses are read, resampled and transformed on this thread, never on the audio thread.
+    // If it cannot start, audio simply runs without convolution.
+    void startLoader() {
+        loadedIr_ = 0;
+        failures_ = 0;
+        stop_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (stop_) loader_ = CreateThread(nullptr, 0, &Apo::loaderEntry, this, 0, nullptr);
+    }
+    void stopLoader() {
+        if (loader_) {
+            SetEvent(stop_);
+            WaitForSingleObject(loader_, INFINITE);
+            CloseHandle(loader_);
+            loader_ = nullptr;
+        }
+        if (stop_) CloseHandle(stop_);
+        stop_ = nullptr;
+    }
+    static DWORD WINAPI loaderEntry(void* self) {
+        static_cast<Apo*>(self)->loadLoop();
+        return 0;
+    }
+    void loadLoop() {
+        DWORD wait = 0;
+        unsigned long long failed = 0;
+        while (WaitForSingleObject(stop_, wait) == WAIT_TIMEOUT) {
+            wait = 100;
+            amp::ConvolutionStage& stage = processor_.convolution();
+            stage.collect();
+            const unsigned long long id = wantedIr_.load(std::memory_order_relaxed);
+            if (id == loadedIr_) continue;
+            if (id == failed && failures_ > 0) { --failures_; continue; } // back off on a bad file
+            if (amp::Convolver* next = amp::buildConvolver(id, sampleRate_)) {
+                stage.publish(next);
+                loadedIr_ = id;
+            } else {
+                failed = id;
+                failures_ = 50;
+            }
+        }
+    }
+
     static HRESULT negotiate(IAudioMediaType* opposite, IAudioMediaType* requested, IAudioMediaType** supported) {
         if (!requested || !supported) return E_POINTER;
         *supported = nullptr;
@@ -222,6 +275,10 @@ private:
     UINT32 channels_ = 2;
     double sampleRate_ = 48000, ticksPerSecond_ = 1;
     bool locked_ = false;
+    std::atomic<unsigned long long> wantedIr_{0};
+    unsigned long long loadedIr_ = 0; // loader thread only
+    int failures_ = 0;
+    HANDLE loader_ = nullptr, stop_ = nullptr;
 };
 
 class Factory final : public IClassFactory {

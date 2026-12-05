@@ -52,15 +52,16 @@ inline std::wstring mappingName(const wchar_t* scope, const std::wstring& device
     wchar_t space[32];
     const DWORD n = GetEnvironmentVariableW(L"AMP_IPC_NAMESPACE", space, 32);
     const bool isolated = n > 0 && n < 32;
-    return std::wstring(scope) + L"\\AudioMasterPro.v2" + (isolated ? L"." + std::wstring(space) : L"") + (device.empty() ? L"" : L"." + device);
+    return std::wstring(scope) + L"\\AudioMasterPro.v3" + (isolated ? L"." + std::wstring(space) : L"") + (device.empty() ? L"" : L"." + device);
 }
 
 inline bool readState(const std::wstring& path, Params& p) {
     HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (f == INVALID_HANDLE_VALUE) return false;
-    Params tmp;
+    Params tmp = defaultParams();
     DWORD read = 0;
-    const bool ok = ReadFile(f, &tmp, sizeof tmp, &read, nullptr) && read == sizeof tmp && tmp.version == kParamsVersion;
+    const bool ok = ReadFile(f, &tmp, sizeof tmp, &read, nullptr) && read >= offsetof(Params, convOn) && read <= sizeof tmp &&
+                    tmp.version == kParamsVersion;
     CloseHandle(f);
     if (ok) p = sanitise(tmp);
     return ok;

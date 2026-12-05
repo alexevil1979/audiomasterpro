@@ -373,6 +373,7 @@ namespace AudioMasterPro
                     Toggle(syncs, "Поменять каналы местами", () => P.SwapChannels, v => P.SwapChannels = v),
                     Toggle(syncs, "Моно", () => P.Mono, v => P.Mono = v),
                     Text("Действует на первые два канала.")));
+            pages["Свёртка"] = BuildConvolution();
             pages["Анализатор"] = BuildAnalyzer();
             pages["Устройства"] = BuildDevices();
             pages["Пресеты"] = BuildPresets();
@@ -450,6 +451,52 @@ namespace AudioMasterPro
                 rowSyncs.Add(() => row.Background = graph.Selected == i ? Res("Control") : Brushes.Transparent);
                 bandRows.Children.Add(row);
             }
+        }
+
+        private TextBlock irName, irState;
+
+        private UIElement BuildConvolution()
+        {
+            irName = new TextBlock { Width = 560, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(3) };
+            irState = new TextBlock { Width = 560, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(3) };
+            syncs.Add(() => irName.Text = P.IrId == 0 ? "Импульсная характеристика не загружена."
+                : config.ImpulseNames.TryGetValue(P.IrId, out var n) ? n : "Загружена характеристика без описания.");
+            var enable = Toggle(syncs, "Включить свёртку", () => P.ConvOn, v => P.ConvOn = v);
+            syncs.Add(() => enable.IsEnabled = P.IrId != 0);
+            return Scroll(Card("Свёртка (FIR)",
+                Row(Btn("Загрузить WAV…", ImportImpulse), Btn("Убрать", () => { P.IrId = 0; P.ConvOn = 0; Touch(); })),
+                irName, enable,
+                Param("Уровень, дБ", () => P.ConvGainDb, v => P.ConvGainDb = v, -36, 24),
+                irState,
+                new TextBlock
+                {
+                    Width = 560, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(3),
+                    Text = "WAV: моно или стерео, PCM 16/24/32 бит или float. Характеристика пересчитывается под частоту потока; " +
+                           "используется не более 65536 отсчётов (1,36 с при 48 кГц, 0,34 с при 192 кГц), остальное отсекается. " +
+                           "Задержка не добавляется. График эквалайзера свёртку не показывает: смотрите спектр."
+                }));
+        }
+
+        private void ImportImpulse()
+        {
+            var dialog = new OpenFileDialog { Filter = "Импульсная характеристика (*.wav)|*.wav" };
+            if (dialog.ShowDialog() != true) return;
+            int error = Native.ampImportIr(dialog.FileName, out var info);
+            if (error != 0)
+            {
+                string[] reasons = { "", "Файл не читается или больше 16 МБ.", "Это не поддерживаемый WAV (PCM 16/24/32 бит или float, 8–384 кГц).",
+                    "Поддерживаются только моно и стерео.", "Характеристика длиннее 262144 отсчётов.",
+                    "Файл пуст, содержит только тишину или недопустимые значения.", "Не удалось сохранить характеристику для движка." };
+                MessageBox.Show(error < reasons.Length ? reasons[error] : "Ошибка импорта.", "AudioMaster Pro");
+                return;
+            }
+            double gain = Math.Round(Math.Clamp(-info.PeakDb, -36, 0), 1); // never louder than the input on a steady tone
+            config.ImpulseNames[info.Id] = $"{Path.GetFileName(dialog.FileName)}: {(info.Channels == 1 ? "моно" : "стерео")}, " +
+                $"{info.SampleRate / 1000.0:0.#} кГц, {info.Frames} отсчётов, пик АЧХ {info.PeakDb:+0.0;-0.0;0} дБ";
+            P.IrId = info.Id;
+            P.ConvOn = 1;
+            P.ConvGainDb = gain;
+            Touch();
         }
 
         private UIElement BuildAnalyzer()
@@ -564,6 +611,8 @@ namespace AudioMasterPro
             var next = Store.Clone(preset.Settings);
             next.MasterDb = P.MasterDb;
             next.Bypass = P.Bypass;
+            // a response is a correction for the device or room, not part of a tone preset
+            if (next.IrId == 0) { next.IrId = P.IrId; next.ConvOn = P.ConvOn; next.ConvGainDb = P.ConvGainDb; }
             active.PresetName = preset.Name;
             Replace(next);
         }
@@ -701,6 +750,10 @@ namespace AudioMasterPro
                 meterViews["corr"].text.Text = live ? m.Correlation.ToString("0.00") : "—";
                 diagnostics.Text = live ? $"Каналов: {m.Channels}\nБлоков: {m.Blocks}\nОтброшено NaN/Inf: {m.NonFinite}" : "Нет данных от движка.";
             }
+            if (currentPage == "Свёртка")
+                irState.Text = !live ? "Движок сейчас не передаёт данные."
+                    : m.IrTaps == 0 ? "В движке характеристика не работает."
+                    : $"В движке: {m.IrTaps} отсчётов при {m.SampleRate / 1000:0.#} кГц{(m.IrTruncated != 0 ? " (обрезана)" : "")}.";
             if (currentPage == "Динамика") { Reduction("comp", m.CompReductionDb); Reduction("gate", m.GateReductionDb); Reduction("limit", m.LimiterReductionDb); }
         }
 

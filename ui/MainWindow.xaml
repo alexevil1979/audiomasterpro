@@ -20,8 +20,8 @@
           <Slider x:Name="MasterSlider" Width="130" Minimum="-60" Maximum="12" VerticalAlignment="Center"/>
           <TextBlock x:Name="MasterText" Width="62" TextAlignment="Right"/>
         </StackPanel>
-        <StackPanel Margin="16,0" HorizontalAlignment="Right" VerticalAlignment="Center">
-          <ComboBox x:Name="DeviceBox" Width="400" HorizontalAlignment="Right" DisplayMemberPath="Label" ToolTip="Чей профиль редактируется. «Авто» следует за текущим устройством вывода."/>
+        <StackPanel Margin="16,0" VerticalAlignment="Center">
+          <ComboBox x:Name="DeviceBox" MaxWidth="400" DisplayMemberPath="Label" ToolTip="Чей профиль редактируется. «Авто» следует за текущим устройством вывода."/>
           <TextBlock x:Name="StatusText" TextTrimming="CharacterEllipsis" TextAlignment="Right"/>
         </StackPanel>
       </DockPanel>

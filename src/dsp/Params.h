@@ -36,6 +36,11 @@ struct Params {
 
     int32_t limiterOn, limiterTruePeak;
     double limiterCeilingDb, limiterDriveDb, limiterReleaseMs;
+
+    // Appended after the first release: older state files end here and keep these at their defaults.
+    int32_t convOn, convReserved;
+    double convGainDb;
+    uint64_t irId;          // impulse response file in the state directory, 0 = none
 };
 
 struct Meters {
@@ -47,6 +52,7 @@ struct Meters {
     float load;             // processing time / block duration
     uint32_t nonFinite;     // count of rejected NaN/Inf input samples
     float lufsMomentary, lufsShort, lufsIntegrated;
+    uint32_t irTaps, irTruncated; // impulse response currently running
 };
 
 inline Params defaultParams() {
