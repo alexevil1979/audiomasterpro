@@ -44,9 +44,9 @@ namespace AudioMasterPro
             if (w < 10 || h < 10 || Source == null) return;
             var p = Source();
             dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h)));
-            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(18, 20, 24)), null, new Rect(0, 0, w, h));
-            var grid = new Pen(new SolidColorBrush(Color.FromRgb(43, 48, 57)), 1);
-            var zero = new Pen(new SolidColorBrush(Color.FromRgb(90, 98, 112)), 1);
+            dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(21, 25, 33), Color.FromRgb(13, 15, 20), 90), null, new Rect(0, 0, w, h));
+            var grid = new Pen(new SolidColorBrush(Color.FromRgb(33, 39, 50)), 1);
+            var zero = new Pen(new SolidColorBrush(Color.FromRgb(72, 82, 102)), 1);
             foreach (var f in new double[] { 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000 })
             {
                 dc.DrawLine(grid, new Point(X(f), 0), new Point(X(f), h));
@@ -73,13 +73,27 @@ namespace AudioMasterPro
                 Curve(dc, freqs, values, new Pen(new SolidColorBrush(Color.FromArgb(b == Selected ? (byte)220 : (byte)80, c.R, c.G, c.B)), 1));
             }
             Native.ampResponse(p, SampleRate, freqs, n, -1, values);
-            Curve(dc, freqs, values, new Pen(p.Bypass != 0 ? Brushes.Gray : Brushes.White, 2.2));
+            if (p.Bypass == 0)
+            {
+                var area = new StreamGeometry();
+                using (var c = area.Open())
+                {
+                    c.BeginFigure(new Point(X(freqs[0]), Y(0)), true, true);
+                    for (int i = 0; i < n; i++) c.LineTo(new Point(X(freqs[i]), Y(Math.Max(values[i], -60))), false, false);
+                    c.LineTo(new Point(X(freqs[n - 1]), Y(0)), false, false);
+                }
+                dc.DrawGeometry(new SolidColorBrush(Color.FromArgb(34, 76, 157, 255)), null, area);
+                Curve(dc, freqs, values, new Pen(new SolidColorBrush(Color.FromArgb(60, 76, 157, 255)), 7));
+            }
+            Curve(dc, freqs, values, new Pen(p.Bypass != 0 ? Brushes.Gray : new SolidColorBrush(Color.FromRgb(235, 242, 255)), 2));
 
             for (int b = 0; b < Params.MaxBands; b++)
             {
                 if (p.Bands[b].Enabled == 0) continue;
                 var pt = Node(p.Bands[b]);
-                dc.DrawEllipse(new SolidColorBrush(BandColor(b)), b == Selected ? new Pen(Brushes.White, 2) : null, pt, 8, 8);
+                var color = BandColor(b);
+                dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(b == Selected ? (byte)90 : (byte)45, color.R, color.G, color.B)), null, pt, 14, 14);
+                dc.DrawEllipse(new SolidColorBrush(color), new Pen(b == Selected ? Brushes.White : Brushes.Black, b == Selected ? 2 : 1), pt, 7, 7);
                 Label(dc, (b + 1).ToString(), pt.X - 4, pt.Y - 24);
             }
             Label(dc, "Двойной клик: новая полоса · перетаскивание: частота/усиление · колесо: Q · правый клик: выключить", 40, 4);
@@ -106,7 +120,7 @@ namespace AudioMasterPro
                 }
                 c.LineTo(new Point(Math.Min(w, X(SampleRate / 2)), h), true, false);
             }
-            dc.DrawGeometry(new SolidColorBrush(Color.FromArgb(55, 63, 169, 245)), null, g);
+            dc.DrawGeometry(new LinearGradientBrush(Color.FromArgb(110, 139, 92, 246), Color.FromArgb(25, 76, 157, 255), 90), null, g);
         }
 
         private void Curve(DrawingContext dc, double[] f, double[] db, Pen pen)

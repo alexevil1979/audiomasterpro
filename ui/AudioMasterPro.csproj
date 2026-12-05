@@ -8,6 +8,10 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>AudioMasterPro</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <Product>AudioMaster Pro</Product>
+    <Description>AudioMaster Pro</Description>
+    <Version>0.4.0</Version>
     <PlatformTarget>x64</PlatformTarget>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>

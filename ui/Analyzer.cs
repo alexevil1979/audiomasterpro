@@ -86,7 +86,7 @@ namespace AudioMasterPro
         protected override void OnRender(DrawingContext dc)
         {
             double w = ActualWidth, h = ActualHeight, r = Math.Min(w, h) / 2;
-            dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, w, h));
+            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(13, 15, 20)), null, new Rect(0, 0, w, h), 10, 10);
             var grid = new Pen(new SolidColorBrush(Color.FromRgb(60, 66, 78)), 1);
             var c = new Point(w / 2, h / 2);
             dc.DrawLine(grid, new Point(c.X, c.Y - r), new Point(c.X, c.Y + r));

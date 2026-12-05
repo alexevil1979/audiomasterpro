@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -233,6 +233,8 @@ namespace AudioMasterPro
 
         private static Brush Res(string key) => (Brush)System.Windows.Application.Current.Resources[key];
         private static TextBlock Text(string text, double width = double.NaN) => new() { Text = text, Width = width, Margin = new Thickness(3) };
+        private static TextBlock Note(string text, double width) =>
+            new() { Text = text, Width = width, TextWrapping = TextWrapping.Wrap, Foreground = Res("Muted"), LineHeight = 18, Margin = new Thickness(3, 8, 3, 3), HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
 
         private static Button Btn(string text, Action click)
         {
@@ -243,7 +245,7 @@ namespace AudioMasterPro
 
         private static StackPanel Row(params UIElement[] items)
         {
-            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) };
+            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 3) };
             foreach (var i in items) p.Children.Add(i);
             return p;
         }
@@ -251,10 +253,13 @@ namespace AudioMasterPro
         private static Border Card(string title, params UIElement[] items)
         {
             var stack = new StackPanel();
-            stack.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(3, 0, 0, 8) });
+            stack.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(3, 0, 0, 12) });
             foreach (var i in items) stack.Children.Add(i);
-            return new Border { Background = Res("Panel"), CornerRadius = new CornerRadius(5), Padding = new Thickness(14), Margin = new Thickness(0, 0, 8, 8), Child = stack };
+            return Panel(stack, new Thickness(16), new Thickness(0, 0, 12, 12));
         }
+
+        private static Border Panel(UIElement child, Thickness padding, Thickness margin) =>
+            new() { Background = Res("Panel"), BorderBrush = Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = padding, Margin = margin, Child = child };
 
         private static ScrollViewer Scroll(params UIElement[] cards)
         {
@@ -283,15 +288,15 @@ namespace AudioMasterPro
 
         private UIElement Param(string label, Func<double> get, Action<double> set, double min, double max)
         {
-            var slider = new Slider { Minimum = min, Maximum = max, Width = 180, VerticalAlignment = VerticalAlignment.Center };
+            var slider = new Slider { Minimum = min, Maximum = max, Width = 170, Margin = new Thickness(4, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             slider.ValueChanged += (s, e) => { if (!syncing) { set(Math.Round(e.NewValue, 2)); Touch(); } };
             syncs.Add(() => slider.Value = get());
-            return Row(Text(label, 130), slider, Number(syncs, get, set, min, max, 60));
+            return Row(Text(label, 150), slider, Number(syncs, get, set, min, max, 64));
         }
 
         private CheckBox Toggle(List<Action> list, string label, Func<int> get, Action<int> set)
         {
-            var c = new CheckBox { Content = label, Margin = new Thickness(3) };
+            var c = new CheckBox { Content = label, Margin = new Thickness(3, 5, 3, 5) };
             c.Click += (s, e) => { set(c.IsChecked == true ? 1 : 0); Touch(); };
             list.Add(() => c.IsChecked = get() != 0);
             return c;
@@ -299,7 +304,8 @@ namespace AudioMasterPro
 
         private UIElement Meter(string key, string label)
         {
-            var bar = new ProgressBar { Width = 220, Height = 10, Minimum = 0, Maximum = 1, Foreground = Res("Accent"), Background = Res("Control"), BorderThickness = new Thickness(0) };
+            bool level = key is "inL" or "inR" or "outL" or "outR" or "rmsL" or "rmsR" or "tp" || key.StartsWith("lufs");
+            var bar = new ProgressBar { Width = 220, Height = 8, Minimum = 0, Maximum = 1, Foreground = Res(level ? "Level" : "Accent"), Background = Res("Control"), BorderThickness = new Thickness(0) };
             var text = new TextBlock { Width = 90, TextAlignment = TextAlignment.Right };
             meterViews[key] = (bar, text);
             return Row(Text(label, 120), bar, text);
@@ -329,7 +335,13 @@ namespace AudioMasterPro
                 Replace(next);
             };
             BypassButton.Click += (s, e) => ToggleBypass();
-            syncs.Add(() => BypassButton.Background = P.Bypass != 0 ? Brushes.DarkOrange : Res("Control"));
+            syncs.Add(() =>
+            {
+                bool on = P.Bypass != 0;
+                BypassButton.Background = Res(on ? "Warn" : "Control");
+                BypassButton.Foreground = on ? Brushes.Black : Res("Text");
+                BypassButton.Content = on ? "Bypass: вкл" : "Bypass";
+            });
             MasterSlider.ValueChanged += (s, e) => { if (!syncing) { P.MasterDb = Math.Round(e.NewValue, 1); Touch(); } };
             syncs.Add(() => { MasterSlider.Value = P.MasterDb; MasterText.Text = $"{P.MasterDb:0.0} дБ"; });
         }
@@ -362,7 +374,7 @@ namespace AudioMasterPro
                     Param("Ceiling, дБ", () => P.LimiterCeilingDb, v => P.LimiterCeilingDb = v, -24, 0),
                     Param("Усиление в порог, дБ", () => P.LimiterDriveDb, v => P.LimiterDriveDb = v, 0, 24),
                     Param("Release, мс", () => P.LimiterReleaseMs, v => P.LimiterReleaseMs = v, 5, 1000),
-                    Text("Look-ahead 2 мс. Задержка постоянна, поэтому переключение не даёт щелчков."),
+                    Note("Look-ahead 2 мс. Задержка постоянна, поэтому переключение не даёт щелчков.", 390),
                     Meter("limit", "Подавление")));
             pages["Стерео"] = Scroll(
                 Card("Стереообработка",
@@ -372,17 +384,23 @@ namespace AudioMasterPro
                     Param("Side, дБ", () => P.SideDb, v => P.SideDb = v, -24, 12),
                     Toggle(syncs, "Поменять каналы местами", () => P.SwapChannels, v => P.SwapChannels = v),
                     Toggle(syncs, "Моно", () => P.Mono, v => P.Mono = v),
-                    Text("Действует на первые два канала.")));
+                    Note("Действует на первые два канала.", 390)));
             pages["Свёртка"] = BuildConvolution();
             pages["Анализатор"] = BuildAnalyzer();
             pages["Устройства"] = BuildDevices();
             pages["Пресеты"] = BuildPresets();
             pages["Настройки"] = BuildSettings();
+            string[] glyphs = { "\uE9E9", "\uE9D9", "\uE7F6", "\uE81E", "\uE9D2", "\uE7F5", "\uE728", "\uE713" };
+            int index = 0;
             foreach (var name in pages.Keys)
             {
-                var b = Btn(name, () => ShowPage(name));
-                b.Padding = new Thickness(8, 10, 8, 10);
-                syncs.Add(() => b.Background = currentPage == name ? Res("Accent") : Res("Control"));
+                var icon = new TextBlock { Text = glyphs[index++], FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"), FontSize = 16, Width = 28, Margin = new Thickness(2, 0, 4, 0) };
+                var b = Btn("", () => ShowPage(name));
+                b.Content = Row(icon, new TextBlock { Text = name, FontSize = 13 });
+                ((StackPanel)b.Content).Margin = new Thickness(0);
+                b.Style = (Style)System.Windows.Application.Current.Resources["NavButton"];
+                System.Windows.Automation.AutomationProperties.SetName(b, name);
+                syncs.Add(() => b.Tag = currentPage == name ? "on" : null);
                 Nav.Children.Add(b);
             }
         }
@@ -390,6 +408,7 @@ namespace AudioMasterPro
         private void ShowPage(string name)
         {
             currentPage = name;
+            PageTitle.Text = name;
             Page.Content = pages[name];
             if (name == "Устройства") ReloadDevices();
             RefreshControls();
@@ -405,20 +424,26 @@ namespace AudioMasterPro
                 graph.Selected = i;
                 Touch();
             }));
+            tools.Children.Add(new TextBlock { Text = "Графический:", Foreground = Res("Muted"), Margin = new Thickness(12, 0, 3, 0) });
             foreach (var count in new[] { 10, 15, 31 })
-                tools.Children.Add(Btn($"Графический {count}", () => { Presets.GraphicLayout(P, count); bandSignature = null; Touch(); }));
+                tools.Children.Add(Btn($"{count} полос{(count == 31 ? "а" : "")}", () => { Presets.GraphicLayout(P, count); bandSignature = null; Touch(); }));
             tools.Children.Add(Btn("Сбросить EQ", () => { P.Bands = Native.Defaults().Bands; P.PreampDb = 0; bandSignature = null; Touch(); }));
-            tools.Children.Add(Text("Preamp, дБ"));
-            tools.Children.Add(Number(syncs, () => P.PreampDb, v => P.PreampDb = v, -24, 24, 55));
+            tools.Children.Add(new TextBlock { Text = "Preamp, дБ", Foreground = Res("Muted"), Margin = new Thickness(14, 0, 6, 0) });
+            tools.Children.Add(Number(syncs, () => P.PreampDb, v => P.PreampDb = v, -24, 24, 60));
+            tools.Margin = new Thickness(0, 0, 0, 8);
 
             var grid = new Grid();
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(5) });
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(8) });
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star) });
-            var scroll = new ScrollViewer { Content = bandRows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Res("Panel") };
-            var splitter = new GridSplitter { HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch, Background = Res("Bg") };
-            UIElement[] parts = { tools, graph, splitter, scroll };
+            var scroll = new ScrollViewer { Content = bandRows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var table = Panel(scroll, new Thickness(8), new Thickness(0, 0, 8, 0));
+            var splitter = new GridSplitter { HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch, Background = Brushes.Transparent };
+            var plot = Panel(graph, new Thickness(1), new Thickness(0, 0, 8, 0));
+            plot.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(17, 20, 26));
+            plot.SizeChanged += (s, e) => plot.Clip = new RectangleGeometry(new Rect(e.NewSize), 12, 12);
+            UIElement[] parts = { tools, plot, splitter, table };
             for (int i = 0; i < parts.Length; i++) { Grid.SetRow(parts[i], i); grid.Children.Add(parts[i]); }
             return grid;
         }
@@ -431,25 +456,31 @@ namespace AudioMasterPro
         {
             rowSyncs.Clear();
             bandRows.Children.Clear();
-            bandRows.Children.Add(Row(Text("Полоса", 70), Text("Тип", 120), Text("Частота, Гц", 90), Text("Усиление, дБ", 90), Text("Q", 70)));
+            var header = Row(Text("Полоса", 76), Text("Тип", 150), Text("Частота, Гц", 100), Text("Усиление, дБ", 100), Text("Q", 80));
+            foreach (TextBlock t in header.Children) { t.Foreground = Res("Muted"); t.FontSize = 11; }
+            header.Margin = new Thickness(8, 0, 0, 4);
+            bandRows.Children.Add(header);
             for (int n = 0; n < Params.MaxBands; n++)
             {
                 int i = n;
                 if (!Used(P.Bands[i])) continue;
                 var on = Toggle(rowSyncs, (i + 1).ToString(), () => P.Bands[i].Enabled, v => P.Bands[i].Enabled = v);
-                on.Width = 70;
+                on.Width = 76;
+                on.FontWeight = FontWeights.SemiBold;
                 on.Foreground = new SolidColorBrush(EqGraph.BandColor(i));
-                var type = new ComboBox { Width = 120, ItemsSource = Presets.FilterNames };
+                var type = new ComboBox { Width = 150, ItemsSource = Presets.FilterNames };
                 type.SelectionChanged += (s, e) => { if (!syncing && type.SelectedIndex >= 0) { P.Bands[i].Type = type.SelectedIndex; Touch(); } };
                 rowSyncs.Add(() => type.SelectedIndex = P.Bands[i].Type);
                 var row = Row(on, type,
-                    Number(rowSyncs, () => P.Bands[i].Freq, v => P.Bands[i].Freq = v, 10, 40000, 90),
-                    Number(rowSyncs, () => P.Bands[i].GainDb, v => P.Bands[i].GainDb = v, -24, 24, 90),
-                    Number(rowSyncs, () => P.Bands[i].Q, v => P.Bands[i].Q = v, 0.1, 40, 70),
+                    Number(rowSyncs, () => P.Bands[i].Freq, v => P.Bands[i].Freq = v, 10, 40000, 100),
+                    Number(rowSyncs, () => P.Bands[i].GainDb, v => P.Bands[i].GainDb = v, -24, 24, 100),
+                    Number(rowSyncs, () => P.Bands[i].Q, v => P.Bands[i].Q = v, 0.1, 40, 80),
                     Btn("✕", () => { P.Bands[i] = new Band { Freq = 1000, Q = 1 }; Touch(); }));
-                row.PreviewMouseDown += (s, e) => { graph.Selected = i; graph.InvalidateVisual(); };
-                rowSyncs.Add(() => row.Background = graph.Selected == i ? Res("Control") : Brushes.Transparent);
-                bandRows.Children.Add(row);
+                row.Margin = new Thickness(0);
+                var line = new Border { Child = row, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 0, 0, 0) };
+                line.PreviewMouseDown += (s, e) => { graph.Selected = i; graph.InvalidateVisual(); };
+                rowSyncs.Add(() => line.Background = graph.Selected == i ? Res("AccentSoft") : Brushes.Transparent);
+                bandRows.Children.Add(line);
             }
         }
 
@@ -468,13 +499,9 @@ namespace AudioMasterPro
                 irName, enable,
                 Param("Уровень, дБ", () => P.ConvGainDb, v => P.ConvGainDb = v, -36, 24),
                 irState,
-                new TextBlock
-                {
-                    Width = 560, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(3),
-                    Text = "WAV: моно или стерео, PCM 16/24/32 бит или float. Характеристика пересчитывается под частоту потока; " +
-                           "используется не более 65536 отсчётов (1,36 с при 48 кГц, 0,34 с при 192 кГц), остальное отсекается. " +
-                           "Задержка не добавляется. График эквалайзера свёртку не показывает: смотрите спектр."
-                }));
+                Note("WAV: моно или стерео, PCM 16/24/32 бит или float. Характеристика пересчитывается под частоту потока; " +
+                     "используется не более 65536 отсчётов (1,36 с при 48 кГц, 0,34 с при 192 кГц), остальное отсекается. " +
+                     "Задержка не добавляется. График эквалайзера свёртку не показывает: смотрите спектр.", 560)));
         }
 
         private void ImportImpulse()
@@ -509,16 +536,20 @@ namespace AudioMasterPro
             rate.SelectionChanged += (s, e) => frameTimer.Interval = TimeSpan.FromMilliseconds(new[] { 16, 33, 66 }[rate.SelectedIndex]);
             diagnostics = new TextBlock { Margin = new Thickness(3) };
             spectrogram.Height = 260;
-            var top = new WrapPanel();
-            top.Children.Add(Card("Уровни",
+            var left = new StackPanel();
+            var right = new StackPanel { Width = 330 };
+            left.Children.Add(Card("Уровни",
                 Meter("inL", "Вход L, пик"), Meter("inR", "Вход R, пик"), Meter("outL", "Выход L, пик"), Meter("outR", "Выход R, пик"),
                 Meter("rmsL", "RMS L"), Meter("rmsR", "RMS R"), Meter("tp", "True Peak"), Meter("corr", "Корреляция")));
-            top.Children.Add(Card("Настройки FFT",
-                Row(Text("Размер", 90), size), Row(Text("Сглаживание", 90), smooth), Row(Text("Обновление", 90), rate), diagnostics));
-            top.Children.Add(Card("Громкость (BS.1770)",
+            right.Children.Add(Card("Настройки FFT",
+                Row(Text("Размер", 100), size), Row(Text("Сглаживание", 100), smooth), Row(Text("Обновление", 100), rate), diagnostics));
+            left.Children.Add(Card("Громкость (BS.1770)",
                 Meter("lufsM", "Momentary"), Meter("lufsS", "Short-term"), Meter("lufsI", "Integrated"),
                 Row(Btn("Сбросить Integrated", () => Native.ampResetLoudness(MeterId)))));
-            top.Children.Add(Card("Фазометр", phase));
+            right.Children.Add(Card("Фазометр", phase));
+            var top = new WrapPanel();
+            top.Children.Add(left);
+            top.Children.Add(right);
             var stack = new StackPanel();
             stack.Children.Add(top);
             stack.Children.Add(Card("Спектрограмма, 20 Гц – 20 кГц", spectrogram));
@@ -532,11 +563,7 @@ namespace AudioMasterPro
                 deviceList,
                 Row(Btn("Обновить", ReloadDevices), Btn("Сбросить профиль устройства", ForgetProfile), Btn("Установить обработку…", () => DeviceScript("install")), Btn("Удалить обработку…", () => DeviceScript("uninstall"))),
                 Row(Btn("Включить автоустановку…", () => AutoScript(true)), Btn("Выключить и удалить везде…", () => AutoScript(false))),
-                new TextBlock
-                {
-                    Width = 640, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(3),
-                    Text = "Установка требует прав администратора и перезапуска службы звука или перезагрузки. У каждого устройства может быть свой профиль: он создаётся при первом изменении настроек, пока устройство выбрано вверху окна. Остальные используют общий профиль."
-                }));
+                Note("Установка требует прав администратора и перезапуска службы звука или перезагрузки. У каждого устройства может быть свой профиль: он создаётся при первом изменении настроек, пока устройство выбрано вверху окна. Остальные используют общий профиль.", 640)));
         }
 
         private void ReloadDevices()
@@ -619,8 +646,8 @@ namespace AudioMasterPro
 
         private UIElement BuildPresets()
         {
-            search = new TextBox { Width = 300, Margin = new Thickness(3) };
-            presetList = new ListBox { Width = 300, Height = 360, Margin = new Thickness(3) };
+            search = new TextBox { Width = 340, Margin = new Thickness(3) };
+            presetList = new ListBox { Width = 340, Height = 400, Margin = new Thickness(3) };
             var name = new TextBox { Width = 300, Margin = new Thickness(3) };
             search.TextChanged += (s, e) => FilterPresets();
             presetList.MouseDoubleClick += (s, e) => { if (presetList.SelectedItem is Preset p) ApplyPreset(p); };
@@ -678,7 +705,8 @@ namespace AudioMasterPro
                 }),
             }) buttons.Children.Add(b);
             FilterPresets();
-            return Scroll(Card("Пресеты", Text("Поиск"), search, presetList, Text("Имя пользовательского пресета"), name, buttons));
+            return Scroll(Card("Библиотека", Note("Поиск по названию. Двойной щелчок применяет пресет.", 340), search, presetList),
+                Card("Действия", Note("Имя пользовательского пресета", 306), name, buttons));
         }
 
         private UIElement BuildSettings()
@@ -693,7 +721,7 @@ namespace AudioMasterPro
             };
             var toTray = new CheckBox { Content = "Закрытие окна сворачивает в трей", Margin = new Thickness(3), IsChecked = config.CloseToTray };
             toTray.Click += (s, e) => { config.CloseToTray = toTray.IsChecked == true; Commit(); };
-            return Scroll(Card("Настройки", autostart, toTray,
+            return Scroll(Card("Общие", autostart, toTray,
                 Text("Горячая клавиша общего Bypass: Ctrl+Alt+B"),
                 Row(Btn("Папка конфигурации и журнала", () => Process.Start("explorer.exe", $"\"{Store.Dir}\"")),
                     Btn("Заводские настройки", () => { active.PresetName = "Flat / Neutral"; Replace(Native.Defaults()); }))));
@@ -734,7 +762,8 @@ namespace AudioMasterPro
                 : live ? $"● Обработка идёт: {m.SampleRate / 1000:0.#} кГц, CPU {m.Load * 100:0.0}%"
                 : connected ? "● Движок загружен, сейчас звук не идёт"
                 : "● Движок не загружен: нет обработки звука";
-            StatusText.Foreground = live ? Brushes.LimeGreen : connected ? Brushes.Khaki : Brushes.Salmon;
+            StatusText.Foreground = new SolidColorBrush(live ? System.Windows.Media.Color.FromRgb(46, 216, 163)
+                : connected ? System.Windows.Media.Color.FromRgb(255, 209, 102) : System.Windows.Media.Color.FromRgb(255, 92, 108));
 
             if (!IsVisible || WindowState == WindowState.Minimized) return;
             var db = live ? spectrum.Update(MeterId) : null;
@@ -795,7 +824,7 @@ namespace AudioMasterPro
 
         private void BuildTray()
         {
-            tray = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Application, Text = "AudioMaster Pro", Visible = true };
+            tray = new Forms.NotifyIcon { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath), Text = "AudioMaster Pro", Visible = true };
             var menu = new Forms.ContextMenuStrip();
             menu.Items.Add("Открыть", null, (s, e) => Restore());
             menu.Items.Add("Bypass вкл/выкл", null, (s, e) => ToggleBypass());
@@ -807,11 +836,14 @@ namespace AudioMasterPro
         private void Restore() { Show(); WindowState = WindowState.Normal; Activate(); }
 
         [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
+        [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
         protected override void OnSourceInitialized(EventArgs e)
         {
             base.OnSourceInitialized(e);
             var source = (HwndSource)PresentationSource.FromVisual(this);
+            int dark = 1;
+            DwmSetWindowAttribute(source.Handle, 20, ref dark, sizeof(int)); // dark title bar
             source.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
             {
                 if (msg == 0x0312) { ToggleBypass(); handled = true; } // WM_HOTKEY
